@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+"""Is the Microsoft wireless mouse switched on? Ask its receiver (045e:07a5) once.
+
+Read-only (GET_FEATURE): feature report 0x28 on USB interface 2, byte 1,
+bit 0x10 = mouse linked. See README.md for how this was found.
+
+    mouse-connected [/dev/hidrawN]
+
+Prints "on" or "off". Exit 0 = on, 1 = off, 2 = cannot tell (no receiver, no permission).
+Without an argument it uses /dev/ms-mouse-receiver (from 70-ms-mouse-receiver.rules),
+or else looks the receiver up in sysfs.
+"""
+import fcntl, os, sys
+
+VID, PID, IFACE = "045E", "07A5", 2
+HIDIOCGFEATURE = (3 << 30) | (4 << 16) | (ord("H") << 8) | 0x07  # _IOC(R|W, 'H', 7, 4)
+
+
+def find_hidraw():
+    """/dev/hidrawN of the receiver's interface IFACE, or None."""
+    # ponytail: first receiver found; several 07a5 receivers at once would need a choice
+    for h in sorted(os.listdir("/sys/class/hidraw")):
+        dev = os.path.realpath(f"/sys/class/hidraw/{h}/device")  # .../1-2:1.<iface>/0003:045E:07A5.000N
+        if (os.path.basename(dev).startswith(f"0003:{VID}:{PID}.")
+                and os.path.dirname(dev).endswith(f".{IFACE}")):
+            return f"/dev/{h}"
+    return None
+
+
+def main():
+    dev = sys.argv[1] if len(sys.argv) > 1 else None
+    if dev is None:
+        dev = "/dev/ms-mouse-receiver" if os.path.exists("/dev/ms-mouse-receiver") else find_hidraw()
+    if dev is None:
+        print(f"no {VID.lower()}:{PID.lower()} receiver found", file=sys.stderr)
+        return 2
+    try:
+        fd = os.open(dev, os.O_RDWR)
+        buf = bytearray(4); buf[0] = 0x28  # report id + the 3 bytes the descriptor declares
+        fcntl.ioctl(fd, HIDIOCGFEATURE, buf)
+    except OSError as e:
+        print(f"{dev}: {e.strerror}", file=sys.stderr)
+        return 2
+    on = bool(buf[1] & 0x10)
+    print("on" if on else "off")
+    return 0 if on else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

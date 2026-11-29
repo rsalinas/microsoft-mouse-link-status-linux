@@ -1,0 +1,10 @@
+# Microsoft 2.4 GHz receiver (045e:07a5), USB interface 2: the one whose feature
+# report 0x28 says whether the wireless mouse is linked. Let the logged-in user
+# read it (uaccess, applied in 73-seat-late.rules) and give it a stable name.
+# ENV{ID_*} come from usb_id, imported in 60-persistent-hidraw.rules. ATTRS{} would
+# not do: all ATTRS in one rule must match the same parent, and idProduct and
+# bInterfaceNumber live on different ones.
+#
+#   sudo install -m 644 70-ms-mouse-receiver.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger -s hidraw
+SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="045e", ENV{ID_MODEL_ID}=="07a5", ENV{ID_USB_INTERFACE_NUM}=="02", TAG+="uaccess", SYMLINK+="ms-mouse-receiver"
